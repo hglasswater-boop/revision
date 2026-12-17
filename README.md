@@ -35,10 +35,12 @@ size, report the tuple - and both answers are kept in `evidence/`:
 
 `token_records_test.go` replays those records - the shape, not the timestamps: which fields were equal on
 which kind of host, which moved, and which band each token belongs to. `token_creation_windows_test.go`
-is the live half: on any Windows machine it creates a file, rewrites it at the same size, and asserts the
-tuple's token equals `ChangeTime*100` read through a second `GetFileInformationByHandleEx` while refusing
-`CreationTime*100`. Verified by mutation: pointing `revision_windows.go` at `info.CreationTime` makes that
-test fail with both numbers named.
+is the live half: on any Windows host it creates a file, waits, rewrites it at the same size, and asserts
+the tuple's token equals `ChangeTime*100` read through a second `GetFileInformationByHandleEx` while
+refusing `CreationTime*100`. Verified by mutation: pointing `revision_windows.go` at `info.CreationTime`
+makes that test fail with both numbers named. When the host does not separate the two timestamps - CI's
+virtualized disk hands out file times at a coarse tick, and both writes landed inside one tick on run
+50055589120 - the test says so and skips rather than pretending; the record tests stay the contract.
 
 ## Gates
 

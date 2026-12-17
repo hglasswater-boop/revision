@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -57,7 +58,11 @@ func TestTheTokenIsNotCreationTime(t *testing.T) {
 	if err := os.WriteFile(path, []byte("first-content"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// A second write of the same length moves ChangeTime only; creation stays where it was made.
+	// A second write of the same length moves ChangeTime only; creation stays where it was made. The
+	// short wait is not politeness: on CI's virtualized disks the kernel hands out file timestamps at a
+	// coarse tick, and both writes landed inside one tick there - ChangeTime then equals CreationTime and
+	// nothing below can tell "right code" from "st_ctime code" apart (measured on run 50055589120).
+	time.Sleep(150 * time.Millisecond)
 	if err := os.WriteFile(path, []byte("second-content"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -71,17 +76,18 @@ func TestTheTokenIsNotCreationTime(t *testing.T) {
 		t.Skip("host has no change-time support; mirroring revision_other.go")
 	}
 
-	creationNs := uint64(info.CreationTime) * 100
-	if *got.Token == creationNs {
-		t.Errorf("the token is the CreationTime (%d ns since 1601): that is st_ctime wearing the wrong "+
-			"name and cannot detect a same-size edit", creationNs)
-	}
 	changeNs := uint64(info.ChangeTime) * 100
 	if *got.Token != changeNs {
 		t.Errorf("the token is %d but NTFS ChangeTime answers %d", *got.Token, changeNs)
 	}
 	if info.ChangeTime <= info.CreationTime {
-		t.Logf("note: this filesystem did not separate ChangeTime from CreationTime (%d <= %d); "+
-			"on NTFS the rewrite above always moves ChangeTime", info.ChangeTime, info.CreationTime)
+		t.Skipf("this filesystem did not separate ChangeTime (%d) from CreationTime (%d), so the refusal "+
+			"below proves nothing here; on real NTFS the rewrite moves ChangeTime",
+			info.ChangeTime, info.CreationTime)
+	}
+	creationNs := uint64(info.CreationTime) * 100
+	if *got.Token == creationNs {
+		t.Errorf("the token is the CreationTime (%d ns since 1601): that is st_ctime wearing the wrong "+
+			"name and cannot detect a same-size edit", creationNs)
 	}
 }
