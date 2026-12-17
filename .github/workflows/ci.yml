@@ -1,0 +1,41 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The change token is a per-host answer by design (NTFS ChangeTime on nt, st_ctime_ns elsewhere),
+        # so both halves are checked on their own kind of host, exactly like the reference module does.
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt check
+        shell: bash
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "not formatted:"
+            echo "$unformatted"
+            gofmt -d .
+            exit 1
+          fi
+      - name: vet
+        run: go vet ./...
+      - name: test
+        # -race needs cgo, so it runs where a C toolchain exists; the token calls are syscalls but hold
+        # no shared state, and the race here is for callers that take Info from several goroutines.
+        run: go test ${{ matrix.os == 'ubuntu-latest' && '-race' || '' }} ./...

@@ -1,0 +1,19 @@
+import importlib
+from types import SimpleNamespace
+
+
+revision_module = importlib.import_module("github_backup.file_revision")
+
+
+def test_windows_native_change_time_failure_does_not_use_st_ctime(monkeypatch):
+    stat = SimpleNamespace(
+        st_size=4,
+        st_mtime_ns=100,
+        st_mtime=0.0000001,
+        st_ctime_ns=999,
+        st_ctime=0.000000999,
+    )
+    monkeypatch.setattr(revision_module.os, "name", "nt")
+    monkeypatch.setattr(revision_module, "_windows_change_token", lambda path: None)
+
+    assert revision_module.revision_token_for_path("C:/source/file.bin", stat) is None

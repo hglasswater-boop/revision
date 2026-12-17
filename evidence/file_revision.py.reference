@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import os
+from typing import Any, Optional
+
+
+def mtime_ns(stat_result: Any) -> int:
+    return int(getattr(stat_result, "st_mtime_ns", int(stat_result.st_mtime * 1_000_000_000)))
+
+
+def _posix_change_token(stat_result: Any) -> Optional[int]:
+    value = getattr(stat_result, "st_ctime_ns", None)
+    if value is not None:
+        return int(value)
+    value = getattr(stat_result, "st_ctime", None)
+    return int(value * 1_000_000_000) if value is not None else None
+
+
+def _windows_change_token(absolute_path: str) -> Optional[int]:
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class FILE_BASIC_INFO(ctypes.Structure):
+            _fields_ = [
+                ("CreationTime", ctypes.c_longlong),
+                ("LastAccessTime", ctypes.c_longlong),
+                ("LastWriteTime", ctypes.c_longlong),
+                ("ChangeTime", ctypes.c_longlong),
+                ("FileAttributes", wintypes.DWORD),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateFileW.restype = wintypes.HANDLE
+        kernel32.CreateFileW.argtypes = [
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.HANDLE,
+        ]
+        kernel32.GetFileInformationByHandleEx.restype = wintypes.BOOL
+        kernel32.GetFileInformationByHandleEx.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+        ]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+        handle = kernel32.CreateFileW(
+            absolute_path,
+            0x0080,
+            0x00000001 | 0x00000002 | 0x00000004,
+            None,
+            3,
+            0x02000000,
+            None,
+        )
+        invalid_handle = ctypes.c_void_p(-1).value
+        if handle is None or handle == invalid_handle:
+            return None
+        try:
+            info = FILE_BASIC_INFO()
+            if not kernel32.GetFileInformationByHandleEx(
+                handle, 0, ctypes.byref(info), ctypes.sizeof(info)
+            ):
+                return None
+            # FILETIME-family values are 100 ns ticks. Keep an integer ns token
+            # so comparisons use the same unit convention as stat nanoseconds.
+            return int(info.ChangeTime) * 100
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return None
+
+
+def revision_token_for_path(absolute_path: str, stat_result: Any = None) -> Optional[int]:
+    if os.name == "nt":
+        # Python's Windows st_ctime historically represents creation time, not
+        # the NTFS ChangeTime we need for same-size/same-mtime edit detection.
+        # If the native query fails, return unknown and let callers fail closed.
+        return _windows_change_token(absolute_path)
+    if stat_result is None:
+        stat_result = os.stat(absolute_path)
+    return _posix_change_token(stat_result)
+
+
+def file_revision(absolute_path: str, stat_result: Any = None) -> tuple[int, int, Optional[int]]:
+    if stat_result is None:
+        stat_result = os.stat(absolute_path)
+    return (
+        int(stat_result.st_size),
+        mtime_ns(stat_result),
+        revision_token_for_path(absolute_path, stat_result),
+    )

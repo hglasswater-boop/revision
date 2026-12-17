@@ -1,0 +1,4 @@
+{"implementation": "cpython", "kind": "identity", "os_name": "posix", "sys_platform": "linux", "version": "3.12.3"}
+{"ctime_ns": 1797510464518875846, "kind": "before", "mtime_ns": 1500000000000000000, "size": 64, "token": 1797510464518875846}
+{"ctime_ns": 1797510464518964543, "kind": "after", "mtime_ns": 1500000000000000000, "size": 64, "token": 1797510464518964543}
+{"kind": "summary", "mtime_held": true, "size_held": true, "token_equals_ctime_after": true, "token_equals_ctime_before": true, "token_known_before": true, "token_moved_on_same_size_edit": true}

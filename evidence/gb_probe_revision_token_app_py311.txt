@@ -1,0 +1,4 @@
+{"implementation": "cpython", "kind": "identity", "os_name": "nt", "sys_platform": "win32", "version": "3.11.9"}
+{"ctime_ns": 1797510464701345500, "kind": "before", "mtime_ns": 1500000000000000000, "size": 64, "token": 13441984064701345500}
+{"ctime_ns": 1797510464701345500, "kind": "after", "mtime_ns": 1500000000000000000, "size": 64, "token": 13441984064716977700}
+{"kind": "summary", "mtime_held": true, "size_held": true, "token_equals_ctime_after": false, "token_equals_ctime_before": false, "token_known_before": true, "token_moved_on_same_size_edit": true}
